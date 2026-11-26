@@ -115,7 +115,7 @@ function removeTargetFromRoom(io, roomId, targetUserId, notify, reason, leaveRea
         });
         // Non-ban kicks retain the existing post-removal notification contract.
         if (leaveReason !== 'ban') target.emit(notify, { roomId, userId: targetUserId, reason: reason || null });
-        require('../rooms/room-policy.service').releaseConnection(roomId, targetUserId, target.id);
+        require('../rooms/room-policy/room-policy.service').releaseConnection(roomId, targetUserId, target.id);
         if (leaveReason === 'ban') target.disconnect(true);
     }
 
@@ -207,7 +207,7 @@ async function moderationAction(io, socket, action, payload = {}, context) {
     }
 
     if (persisted.policy) {
-        require('../rooms/room-policy.service').applyUpdate(io, roomId, persisted.policy);
+        require('../rooms/room-policy/room-policy.service').applyUpdate(io, roomId, persisted.policy);
     }
 
     let role;
@@ -216,7 +216,7 @@ async function moderationAction(io, socket, action, payload = {}, context) {
             cancelPendingJoins(io, roomId, targetUserId);
             removeTargetFromRoom(io, roomId, targetUserId, 'kicked', reason, 'ban');
             if (!persisted.policy) {
-                require('../rooms/room-policy.service').removeBannedParticipant(liveKitRoomName, targetUserId, roomId);
+                require('../rooms/room-policy/room-policy.service').removeBannedParticipant(liveKitRoomName, targetUserId, roomId);
             }
             io.to(roomId).emit('userBanned', { roomId, userId: targetUserId });
             break;
@@ -224,7 +224,7 @@ async function moderationAction(io, socket, action, payload = {}, context) {
             io.to(roomId).emit('userUnbanned', { roomId, userId: targetUserId });
             break;
         case 'removeUser':
-            require('../rooms/room-policy.service').removeBannedParticipant(liveKitRoomName, targetUserId, roomId);
+            require('../rooms/room-policy/room-policy.service').removeBannedParticipant(liveKitRoomName, targetUserId, roomId);
             removeTargetFromRoom(io, roomId, targetUserId, 'kicked', reason);
             io.to(roomId).emit('userRemoved', { roomId, userId: targetUserId });
             break;
@@ -293,7 +293,7 @@ async function moderationAction(io, socket, action, payload = {}, context) {
         io.to(roomId).emit('moderatorUpdated', { roomId, userId: targetUserId, role });
     }
 
-    if (!persisted.policy) require('../rooms/room-policy.service').refreshUser(io, roomId, targetUserId);
+    if (!persisted.policy) require('../rooms/room-policy/room-policy.service').refreshUser(io, roomId, targetUserId);
     emitResult(socket, action, payload, {
         success: true,
         message: 'Action completed.',
@@ -326,8 +326,8 @@ async function lockMessages(io, socket, payload = {}, locked, context) {
         normalUsersOnly: locked
     };
     io.to(payload.roomId).emit('messageLockUpdated', eventPayload);
-    if (persisted.policy) require('../rooms/room-policy.service').applyUpdate(io, payload.roomId, persisted.policy);
-    else require('../rooms/room-policy.service').refreshRoomParticipants(io, payload.roomId);
+    if (persisted.policy) require('../rooms/room-policy/room-policy.service').applyUpdate(io, payload.roomId, persisted.policy);
+    else require('../rooms/room-policy/room-policy.service').refreshRoomParticipants(io, payload.roomId);
     emitResult(socket, action, payload, {
         success: true,
         message: 'Action completed.',
@@ -599,7 +599,7 @@ function handleLeave(io, socket, roomId, userId, liveKitRoomName) {
     const temporary = state.getCommandActorRole(roomId, userId) === 'temporary_moderator';
     state.removeTemporary(roomId, userId);
     if (temporary && liveKitRoomName) {
-        require('../rooms/room-policy.service').syncDetachedParticipant(io, roomId, userId, liveKitRoomName)
+        require('../rooms/room-policy/room-policy.service').syncDetachedParticipant(io, roomId, userId, liveKitRoomName)
             .catch((error) => console.error('Temporary role LiveKit cleanup failed.', { roomId, code: error.code || 'ROOM_POLICY_SYNC_FAILED' }));
     }
 }

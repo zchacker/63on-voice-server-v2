@@ -1,4 +1,4 @@
-const laravel = require('../../services/laravel.service');
+const laravel = require('../../../services/laravel.service');
 const state = require('./room-hearts.state');
 const { validateHeart } = require('./room-hearts.validation');
 

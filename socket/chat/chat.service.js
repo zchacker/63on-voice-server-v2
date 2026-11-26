@@ -1,5 +1,5 @@
 const validation = require('./chat.validation');
-const policyState = require('../rooms/room-policy.state');
+const policyState = require('../rooms/room-policy/room-policy.state');
 
 // Validate and reserve locally in one synchronous turn across the user's room connections.
 function sendMessage(io, socket, message) {

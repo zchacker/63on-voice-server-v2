@@ -1,4 +1,4 @@
-const roomHearts = require('./room-hearts.service');
+const roomHearts = require('./room-hearts/room-hearts.service');
 const roomService = require('./room.service');
 
 module.exports = (io, socket) => {

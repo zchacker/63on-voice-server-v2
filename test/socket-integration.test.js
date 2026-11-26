@@ -751,7 +751,7 @@ test('room update ingress authenticates Laravel and emits only validated public 
     }, token);
     assert.equal(internalField.status, 422);
     assert.equal(io.broadcasts.length, 1);
-    const policy = require('../socket/rooms/room-policy.service');
+    const policy = require('../socket/rooms/room-policy/room-policy.service');
     const refresh = t.mock.method(policy, 'applyUpdate', () => {});
     assert.equal((await sendJson(server, '/internal/socket/v1/rooms/10/policy-refresh', {})).status, 401);
     const update = policyFixture.snapshot('10', null, { version: '2' });

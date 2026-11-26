@@ -1,7 +1,7 @@
-const laravel = require('../../services/laravel.service');
-const livekit = require('../../services/livekit.service');
-const moderationState = require('../moderation/moderation.state');
-const roomState = require('./room.state');
+const laravel = require('../../../services/laravel.service');
+const livekit = require('../../../services/livekit.service');
+const moderationState = require('../../moderation/moderation.state');
+const roomState = require('../room.state');
 const validation = require('./room-policy.validation');
 const state = require('./room-policy.state');
 
@@ -158,7 +158,7 @@ function refreshUser(io, roomId, userId) {
         if (data.permissions.entry_error) {
             const reason = data.permissions.entry_error;
             socket.emit('kicked', { roomId, userId, reason });
-            require('./room.service').leaveRoom(io, socket, reason === 'USER_BANNED' ? 'ban' : 'left');
+            require('../room.service').leaveRoom(io, socket, reason === 'USER_BANNED' ? 'ban' : 'left');
             socket.disconnect(true);
             mediaChanged ||= reason === 'USER_BANNED';
             continue;
@@ -170,7 +170,7 @@ function refreshUser(io, roomId, userId) {
             socket.emit(data.permissions.can_publish ? 'micUnmuted' : 'micMuted', { roomId, userId });
         }
         if (previous && previous.role !== data.permissions.role) {
-            require('../moderation/moderation.service').handleJoin(socket, roomId);
+            require('../../moderation/moderation.service').handleJoin(socket, roomId);
         }
 
         mediaChanged ||= !previous || previous.can_publish !== data.permissions.can_publish

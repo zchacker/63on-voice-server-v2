@@ -2,7 +2,7 @@ const state = require('./room.state');
 const validation = require('./room.validation');
 const moderation = require('../moderation/moderation.service');
 const laravel = require('../../services/laravel.service');
-const policy = require('./room-policy.service');
+const policy = require('./room-policy/room-policy.service');
 const { errorMessage, roomAccessMessage } = require('../../services/error-messages');
 
 function emitError(socket, event, result) {

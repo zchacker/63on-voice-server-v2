@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const { RoomServiceClient } = require('livekit-server-sdk');
 const laravel = require('../services/laravel.service');
 const livekit = require('../services/livekit.service');
-const policy = require('../socket/rooms/room-policy.service');
-const state = require('../socket/rooms/room-policy.state');
+const policy = require('../socket/rooms/room-policy/room-policy.service');
+const state = require('../socket/rooms/room-policy/room-policy.state');
 const moderation = require('../socket/moderation/moderation.state');
 const roomState = require('../socket/rooms/room.state');
 const rooms = require('../socket/rooms/room.service');
@@ -452,7 +452,7 @@ test('temporary moderator promotion refreshes only the target without any policy
 });
 
  test('owner and both moderator roles bypass room length and interval, normal users retain them', () => {
-    const resolve = require('../socket/rooms/room-policy.validation').resolvePermissions;
+    const resolve = require('../socket/rooms/room-policy/room-policy.validation').resolvePermissions;
     const settings = fixture.snapshot('10', null, { settings: { message_max_length: 2, message_interval_seconds: 10 } }).settings;
     for (const role of ['owner', 'fixed_moderator', 'temporary_moderator']) {
         const permissions = resolve(settings, { role, is_member: false }, true, false);

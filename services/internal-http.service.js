@@ -32,7 +32,7 @@ function registerInternalHttpRoutes(app, io) {
         }
 
         try {
-            require('../socket/rooms/room-policy.service').applyUpdate(io, roomId, request.body);
+            require('../socket/rooms/room-policy/room-policy.service').applyUpdate(io, roomId, request.body);
             return response.json({ success: true, roomId, version: request.body.version });
         } catch (error) {
             return response.status(error.status || 500).json({ success: false, code: error.code || 'POLICY_UPDATE_FAILED' });
