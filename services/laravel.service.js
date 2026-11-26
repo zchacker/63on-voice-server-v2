@@ -238,6 +238,19 @@ async function notifyRoomPresence(roomId, event) {
     return false;
 }
 
+async function saveRoomHearts(roomId, batch) {
+    const response = await postInternal('/rooms/' + encodeURIComponent(roomId) + '/hearts', batch);
+    if (typeof response.applied !== 'boolean'
+        || !Number.isSafeInteger(response.stars) || response.stars < 0) {
+        throw new LaravelServiceError(
+            'INVALID_LARAVEL_RESPONSE',
+            'Laravel did not return a valid room stars total.',
+            502
+        );
+    }
+    return response;
+}
+
 async function saveModerationCommand(roomId, command) {
     const encodedRoomId = encodeURIComponent(roomId);
     const path = '/rooms/' + encodedRoomId + '/moderation/commands';
@@ -361,6 +374,7 @@ module.exports = {
     readRoomPolicy: (roomId, identity) => postInternal('/rooms/' + encodeURIComponent(roomId) + '/policy', identity),
     authorizeMessage: (roomId, identity, message) => postInternal('/rooms/' + encodeURIComponent(roomId) + '/authorize-message', { ...identity, message }),
     notifyRoomPresence,
+    saveRoomHearts,
     saveModerationCommand,
     startModerationAudit,
     completeModerationAudit,
