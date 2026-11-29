@@ -32,6 +32,8 @@ demo/ is legacy reference only. services/laravel.service.js is the internal Lara
 - services/internal-http.service.js: authenticated Laravel-to-Node room metadata update endpoint; only validated public room fields are broadcast.
 
 ## Authentication and Laravel integration
+
+Before opening its listener, Node persists the next presence generation and calls Laravel's `POST /api/internal/socket/v1/presence/reset` with the presence service token. Node retries transient failures with the same payload and requires HTTP 200 to start. Each room presence request carries the accepted `serverId` and `generation`. Set a stable, unique `SOCKET_SERVER_ID` per server (default `default`) and keep the generation directory across deploys using `SOCKET_PRESENCE_STATE_DIR` when the project directory is ephemeral.
 Laravel issues the short-lived JWT through POST /api/socket/session after Sanctum authentication. Sanctum credentials are not accepted directly as Socket JWTs.
 Node validates JWT HS256 signature using SOCKET_JWT_SECRET and checks typ=JWT, sub, exp, iss, aud, and optional nbf. Issuer/audience defaults are 63on-backend and 63on-socket; configure SOCKET_JWT_ISSUER and SOCKET_JWT_AUDIENCE in Node when Laravel overrides them.
 Room joins require a verified JWT and a successful POST to Laravel /api/internal/socket/v1/rooms/{roomId}/authorize-join. Laravel supplies the trusted profile, persistent role, ban decision, mic mute, message-lock state, and `room.liveKitRoomName` equal to `rooms.username`; `room.id` remains the canonical Laravel ID used for Socket presence. Node requires these fields and a matching `user.id`/JWT `sub`. Node ignores client-supplied identity/profile/role fields and will not join if Laravel is unavailable or denies access.

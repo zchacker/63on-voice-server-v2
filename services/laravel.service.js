@@ -2,6 +2,7 @@ const API_PREFIX = '/api/internal/socket/v1';
 const DEFAULT_TIMEOUT_MS = 5000;
 const MIN_SECRET_LENGTH = 32;
 const PRESENCE_EVENTS = new Set(['joined', 'left']);
+let presenceGeneration;
 
 class LaravelServiceError extends Error {
     constructor(code, message, status) {
@@ -103,7 +104,7 @@ function responseErrorMessage(payload) {
     return 'Laravel rejected the internal Socket request.';
 }
 
-async function postInternal(path, body) {
+async function postInternal(path, body, { statusOnly = false } = {}) {
     const config = getConfiguration();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), config.timeoutMs);
@@ -141,6 +142,8 @@ async function postInternal(path, body) {
         clearTimeout(timeout);
     }
 
+    if (statusOnly && response.status === 200) return;
+
     let payload;
     try {
         payload = JSON.parse(responseText);
@@ -160,7 +163,7 @@ async function postInternal(path, body) {
         );
     }
 
-    if (!response.ok) {
+    if (!response.ok || statusOnly) {
         const error = new LaravelServiceError(
             responseErrorCode(payload, response.status),
             responseErrorMessage(payload),
@@ -174,6 +177,21 @@ async function postInternal(path, body) {
     return payload;
 }
 
+async function resetRoomPresence(presence) {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            await postInternal('/presence/reset', presence, { statusOnly: true });
+            presenceGeneration = presence;
+            return;
+        } catch (error) {
+            if (attempt === 2 || !(error.status >= 500) || error.code?.startsWith('SOCKET_CONFIGURATION')) {
+                throw error;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+        }
+    }
+}
+
 async function authorizeRoomJoin(roomId, userId, connectionId) {
     const encodedRoomId = encodeURIComponent(roomId);
     return postInternal(
@@ -183,6 +201,11 @@ async function authorizeRoomJoin(roomId, userId, connectionId) {
 }
 
 async function notifyRoomPresence(roomId, event) {
+    if (!presenceGeneration) {
+        console.error('Laravel room presence notification was skipped before startup reset.');
+        return false;
+    }
+
     if (!roomId || !PRESENCE_EVENTS.has(event?.event)
         || typeof event.userId !== 'string' || !event.userId
         || typeof event.connectionId !== 'string' || !event.connectionId
@@ -192,6 +215,7 @@ async function notifyRoomPresence(roomId, event) {
     }
 
     const payload = {
+        ...presenceGeneration,
         event: event.event,
         userId: event.userId,
         connectionId: event.connectionId,
@@ -374,6 +398,7 @@ module.exports = {
     readRoomPolicy: (roomId, identity) => postInternal('/rooms/' + encodeURIComponent(roomId) + '/policy', identity),
     authorizeMessage: (roomId, identity, message) => postInternal('/rooms/' + encodeURIComponent(roomId) + '/authorize-message', { ...identity, message }),
     notifyRoomPresence,
+    resetRoomPresence,
     saveRoomHearts,
     saveModerationCommand,
     startModerationAudit,
