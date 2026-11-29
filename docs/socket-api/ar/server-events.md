@@ -31,6 +31,8 @@
 | moderatorUpdated | الغرفة | { roomId, userId, role }. |
 | micModerationUpdated | الغرفة | { roomId, userId, muted }. |
 | roomUpdated | الغرفة | { roomId, title?, image?, country?, description? }؛ الحقول العامة المتغيرة فقط. |
+| roomStarsUpdated | الغرفة | { roomId, stars }؛ الإجمالي المحفوظ في Laravel. |
+| heartRejected | الاتصال المرسل | { code: "NOT_IN_ROOM", message }. |
 | moderationResult | المشرف الذي أرسل الطلب | { action, success, code, message, roomId, targetUserId?, role?, state?, requestId, occurredAt }. إذا لم يرسل العميل UUID ينشئ Node قيمة requestId. |
 
 أخطاء الاتصال يرسلها Socket.IO نفسه كحدث client-side اسمه connect_error، وليست أحداثًا يطلقها handler في التطبيق.

@@ -1,5 +1,5 @@
-const policy = require('../rooms/room-policy.service');
-const state = require('../rooms/room-policy.state');
+const policy = require('../rooms/room-policy/room-policy.service');
+const state = require('../rooms/room-policy/room-policy.state');
 const LINK_PATTERN = /(?:https?:\/\/|www\.|[\p{L}\p{N}-]+\.(?:[\p{L}]{2,63}|xn--[a-z0-9-]+)(?:[\/?:#]|(?=$|[^\p{L}\p{N}_])))/iu;
 
 // Enforce cached policy server-side even when a client ignores UI permission updates.

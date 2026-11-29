@@ -24,6 +24,7 @@
 - rooms/requestMic.md
 - rooms/leaveMic.md
 - rooms/roomUpdated.md
+- [sendHeart](rooms/sendHeart.md)
 
 ## الرسائل والهدايا
 

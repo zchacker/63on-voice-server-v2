@@ -26,6 +26,7 @@ This folder documents the active Socket.IO contract directly from the event hand
 - rooms/requestMic.md
 - rooms/leaveMic.md
 - rooms/roomUpdated.md
+- [sendHeart](rooms/sendHeart.md)
 
 ## Chat and gifts
 

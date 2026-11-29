@@ -9,7 +9,7 @@ const roomState = require('../socket/rooms/room.state');
 const moderationState = require('../socket/moderation/moderation.state');
 const laravel = require('../services/laravel.service');
 const livekit = require('../services/livekit.service');
-const policy = require('../socket/rooms/room-policy.service');
+const policy = require('../socket/rooms/room-policy/room-policy.service');
 const policyFixture = require('./helpers/room-policy');
 
 test.beforeEach((t) => {

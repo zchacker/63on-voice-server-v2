@@ -14,6 +14,8 @@ const { Server } = require('socket.io');
 
 const socketEvents = require('./socket');
 const { registerInternalHttpRoutes } = require('./services/internal-http.service');
+const { resetRoomPresence } = require('./services/laravel.service');
+const { nextPresenceGeneration } = require('./services/presence-generation');
 
 const app = express();
 const server = http.createServer(app);
@@ -30,6 +32,15 @@ registerInternalHttpRoutes(app, io);
 
 const PORT = process.env.PORT || 3000;
 
-server.listen(PORT, () => {
-    console.log('Socket server running on port ' + PORT);
+async function start() {
+    const generation = await nextPresenceGeneration();
+    await resetRoomPresence(generation);
+    server.listen(PORT, () => {
+        console.log('Socket server running on port ' + PORT);
+    });
+}
+
+start().catch((error) => {
+    console.error('Socket startup failed during presence initialization.', { code: error.code });
+    process.exitCode = 1;
 });
