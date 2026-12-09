@@ -106,28 +106,73 @@ async function removeAllParticipants(roomName) {
 }
 
 // Read one participant instead of repeatedly downloading the entire room participant list.
-async function updateParticipantPermissions(roomName, identity, permissions) {
+async function updateParticipantPermissions(roomName, identity, permissions, {
+    cameraAllowed = false, checkRoomCamera = false, confirmCameraStopped = false, latest
+} = {}) {
     if (typeof roomName !== 'string' || !roomName.trim() || typeof identity !== 'string' || !identity.trim())
         throw new Error('A trusted LiveKit room and identity are required.');
     const client = getClient();
-    let participant;
-    try {
-        participant = await client.getParticipant(roomName, identity);
-    } catch (error) {
-        if (error.code === 'not_found') return { updated: false };
-        throw error;
+    const { TrackSource } = require('livekit-server-sdk');
+    const participant = await readParticipant(client, roomName, identity);
+    if (!participant) return { found: false, updated: false };
+    if (checkRoomCamera) {
+        const peers = await client.listParticipants(roomName);
+        if (peers.some((peer) => peer.identity !== identity
+            && (allowsCamera(peer.permission, TrackSource.CAMERA) || hasCameraTrack(peer, TrackSource.CAMERA)))) {
+            throw new Error('Another LiveKit identity still has camera access.');
+        }
     }
 
+    const desired = latest?.() || { permissions, cameraAllowed };
+    const canPublish = desired.permissions?.can_publish ?? participant.permission?.canPublish ?? false;
+    const sources = canPublish ? [TrackSource.MICROPHONE] : [];
+    if (canPublish && desired.cameraAllowed) sources.push(TrackSource.CAMERA);
     const permission = {
         ...participant.permission,
         canSubscribe: participant.permission?.canSubscribe ?? true,
-        canPublish: permissions.can_publish,
-        canPublishData: permissions.direct_data_allowed
+        canPublish,
+        canPublishData: desired.permissions?.direct_data_allowed ?? participant.permission?.canPublishData ?? false,
+        canPublishSources: sources
     };
-    if (participant.permission?.canPublish === permission.canPublish
-        && participant.permission?.canPublishData === permission.canPublishData) return { updated: false };
-    await client.updateParticipant(roomName, identity, { permission });
-    return { updated: true };
+    const previousSources = participant.permission?.canPublishSources ?? [];
+    const updated = participant.permission?.canPublish !== permission.canPublish
+        || participant.permission?.canPublishData !== permission.canPublishData
+        || previousSources.length !== sources.length || sources.some((source) => !previousSources.includes(source));
+    if (updated) {
+        try {
+            await client.updateParticipant(roomName, identity, { permission });
+        } catch (error) {
+            if (error.code === 'not_found' && !await readParticipant(client, roomName, identity))
+                return { found: false, updated: false };
+            throw error;
+        }
+    }
+
+    const confirmed = confirmCameraStopped && updated ? await readParticipant(client, roomName, identity) : participant;
+    if (!confirmed) return { found: false, updated };
+    const cameraPublished = hasCameraTrack(confirmed, TrackSource.CAMERA);
+    if (confirmCameraStopped && (cameraPublished || allowsCamera(confirmed.permission, TrackSource.CAMERA))) {
+        throw new Error('LiveKit has not confirmed that camera publishing stopped.');
+    }
+    return { found: true, updated, cameraPublished };
+}
+
+function allowsCamera(permission, cameraSource) {
+    const sources = permission?.canPublishSources ?? [];
+    return sources.length ? sources.includes(cameraSource) : permission?.canPublish === true;
+}
+
+function hasCameraTrack(participant, cameraSource) {
+    return participant.tracks?.some((track) => track.source === cameraSource) === true;
+}
+
+async function readParticipant(client, roomName, identity) {
+    try {
+        return await client.getParticipant(roomName, identity);
+    } catch (error) {
+        if (error.code === 'not_found') return null;
+        throw error;
+    }
 }
 
 module.exports = { removeActiveParticipant, removeAllParticipants, updateParticipantPermissions };

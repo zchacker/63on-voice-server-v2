@@ -4,6 +4,7 @@ const moderationState = require('../../moderation/moderation.state');
 const roomState = require('../room.state');
 const validation = require('./room-policy.validation');
 const state = require('./room-policy.state');
+const camera = require('../room-camera.service');
 
 // Build identity from the authenticated connection, never client-supplied profile fields.
 function connectionIdentity(socket, roomId) {
@@ -140,6 +141,7 @@ function refreshUser(io, roomId, userId) {
     const user = state.getUser(roomId, userId);
     const data = currentPolicy(roomId, userId);
     if (!user || !data) return;
+    camera.refresh(roomId, userId, data);
 
     moderationState.setPersistentRole(roomId, userId, user.facts.role);
     if (data.permissions.can_publish) moderationState.unmuteUser(roomId, userId);
@@ -200,7 +202,14 @@ async function syncDetachedParticipant(io, roomId, userId, roomName) {
 }
 
 function releaseConnection(roomId, userId, socketId) {
+    camera.detach(roomId, userId, socketId);
     state.removeConnection(roomId, userId, socketId);
+}
+
+function queueCameraSync({ roomId, userId, roomName }) {
+    const pending = state.getMediaJob(roomId, userId)?.task;
+    state.enqueueMedia(pending ? { ...pending } : { roomId, userId, roomName });
+    drainMedia();
 }
 
 // Queue only changed media permissions, with bounded concurrency independent of room commands.
@@ -253,6 +262,7 @@ function drainMedia() {
 
 async function runMedia(job) {
     const task = job.task;
+    const cameraChange = camera.mediaChange(task.roomId, task.userId);
     let succeeded = false;
     try {
         if (task.removeAll) {
@@ -260,12 +270,29 @@ async function runMedia(job) {
         } else if (task.remove) {
             if (!task.bannedUntil || Date.parse(task.bannedUntil) > Date.now()) {
                 await livekit.removeActiveParticipant(task.roomName, task.userId);
+                if (cameraChange) camera.mediaApplied(cameraChange, { found: false });
+            } else if (cameraChange) {
+                const result = await livekit.updateParticipantPermissions(task.roomName, task.userId, null, {
+                    cameraAllowed: false, confirmCameraStopped: true
+                });
+                camera.mediaApplied({ ...cameraChange, grant: false }, result);
             }
         } else {
-            await livekit.updateParticipantPermissions(task.roomName, task.userId, task.permissions);
+            const permissions = currentPolicy(task.roomId, task.userId)?.permissions || task.permissions;
+            const result = await livekit.updateParticipantPermissions(task.roomName, task.userId, permissions, {
+                cameraAllowed: cameraChange?.grant === true,
+                checkRoomCamera: cameraChange?.grant === true && !cameraChange.reservation.granted,
+                confirmCameraStopped: cameraChange?.grant === false,
+                latest: () => ({
+                    permissions: currentPolicy(task.roomId, task.userId)?.permissions || permissions,
+                    cameraAllowed: cameraChange?.grant === true && !cameraChange.reservation.revoking
+                })
+            });
+            if (cameraChange) camera.mediaApplied(cameraChange, result);
         }
         succeeded = true;
     } catch (error) {
+        if (cameraChange) camera.mediaFailed(cameraChange);
         console.error('LiveKit policy update will be retried.', { roomId: task.roomId, code: error.code || 'LIVEKIT_UPDATE_FAILED' });
     } finally {
         state.finishMediaJob(job, task, succeeded, drainMedia);
@@ -283,5 +310,6 @@ module.exports = {
     connectionIdentity, readPolicy, validateAdmission, currentPolicy,
     syncJoinedParticipant, applyUpdate, refreshRoomParticipants, refreshUser,
     syncDetachedParticipant, releaseConnection, removeBannedParticipant,
+    queueCameraSync,
     getRoomSuspension: state.getRoomSuspension
 };

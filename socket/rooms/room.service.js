@@ -3,6 +3,7 @@ const validation = require('./room.validation');
 const moderation = require('../moderation/moderation.service');
 const laravel = require('../../services/laravel.service');
 const policy = require('./room-policy/room-policy.service');
+const camera = require('./room-camera.service');
 const { errorMessage, roomAccessMessage } = require('../../services/error-messages');
 
 function emitError(socket, event, result) {
@@ -131,6 +132,7 @@ async function completeJoin(io, socket, requestedRoomId, attempt, version) {
         socket.user = user;
         state.addRoomUser(roomId, socket.id, user);
         policy.syncJoinedParticipant(io, socket);
+        socket.emit('roomCameraUpdated', camera.status(roomId));
 
         laravel.notifyRoomPresence(roomId, {
             event: 'joined',

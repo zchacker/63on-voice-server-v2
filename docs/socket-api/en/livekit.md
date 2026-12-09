@@ -71,3 +71,11 @@ The current Laravel `/api/room/join` controller checks for an active persisted r
 Owner-specified audio host: livekit.63on.com. Laravel API_REFERENCE.md and app/Http/Controllers/Api/Room/RoomsContoller.php (join_room). Node socket/rooms/room.events.js and room.service.js.
 
 > Updated room policy, 600-second token TTL, LiveKit synchronization, and production rollout requirements supersede the older limitations above: [room controls](room-controls.md).
+
+## Camera reservation
+
+After joining Socket.IO and connecting to LiveKit, emit `requestCamera` with an ACK callback. Success is `{ok:true, roomId, publisherUserId, reservationId}`. After success, publish the camera through the LiveKit SDK within 15 seconds. Repeating the request from the same connection returns the same active grant. The ACK can return `{ok:false, code}` with `CAMERA_DISABLED`, `CAMERA_BUSY`, `CAMERA_NOT_ALLOWED`, or `CAMERA_UPDATE_FAILED`. The last code includes an absent LiveKit participant.
+
+When stopping, unpublish the camera and emit `leaveCamera` with `{reservationId}` and an ACK callback. Also emit it when browser permission is denied or publication fails. The ACK is `{ok:true}` on confirmed release. If it reports `CAMERA_UPDATE_FAILED`, Node keeps the slot reserved and retries. `roomCameraUpdated` carries `{roomId, publisherUserId}` on join and on reservation changes. A non-null value includes pending grants and revocations. `null` means the slot is available.
+
+Camera access requires the effective room setting `camera_allowed` and existing microphone publishing eligibility. Laravel join tokens begin without camera access. Camera grants and retries are held in one Node process. Drain legacy camera-enabled sessions and let their tokens expire before enabling this flow on a self-hosted deployment.
