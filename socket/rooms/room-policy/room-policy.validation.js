@@ -21,6 +21,7 @@ function validateSnapshot(snapshot, roomId) {
         || typeof snapshot.messages_locked !== 'boolean'
         || typeof snapshot.suspended !== 'boolean'
         || !settings || !BOOLEAN_SETTINGS.every((key) => typeof settings[key] === 'boolean')
+        || (Object.hasOwn(settings, 'camera_allowed') && typeof settings.camera_allowed !== 'boolean')
         || !validNumber(settings.message_max_length, 10000)
         || !validNumber(settings.message_interval_seconds, 3600)
         || !['welcome_message', 'rules'].every((key) => settings[key] === null || typeof settings[key] === 'string')

@@ -25,6 +25,7 @@ Authenticate with `Authorization: Bearer <SOCKET_INTERNAL_SERVICE_TOKEN>`. Larav
     "member_messages_allowed": true,
     "visitor_mic_allowed": true,
     "member_mic_allowed": true,
+    "camera_allowed": true,
     "visitor_links_allowed": true,
     "message_max_length": null,
     "message_interval_seconds": null,

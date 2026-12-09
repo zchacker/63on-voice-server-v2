@@ -21,6 +21,7 @@ function connection(t, io, roomId, userId = '42', options = {}) {
         emit(event, data) { this.events.push({ event, data }); },
         leave() {}, disconnect() { this.connected = false; }
     };
+    socket.user.socketId = socket.id;
     io.sockets.sockets.set(socket.id, socket);
     roomState.addRoomUser(roomId, socket.id, socket.user);
     policy.syncJoinedParticipant(io, socket);
@@ -465,4 +466,106 @@ test('temporary moderator promotion refreshes only the target without any policy
         assert.equal(suspended.can_message, false);
     }
     assert.equal(resolve(settings, { role: 'normal', is_member: false }, false, false).message_max_length, 2);
+});
+
+test('camera contenders share one grant and wait for LiveKit to confirm the old track is gone', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const io = environment();
+    const first = connection(t, io, io.roomId, '42', { settings: { camera_allowed: true } });
+    const second = connection(t, io, io.roomId, '43');
+    await flush();
+    const camera = require('../socket/rooms/room-camera.service');
+    const { TrackSource } = require('livekit-server-sdk');
+    livekit.updateParticipantPermissions.mock.restore();
+    for (const [key, value] of Object.entries({ LIVEKIT_URL: 'wss://example.invalid', LIVEKIT_API_KEY: 'test', LIVEKIT_API_SECRET: 'test-secret' })) {
+        const previous = process.env[key];
+        process.env[key] = value;
+        t.after(() => previous === undefined ? delete process.env[key] : process.env[key] = previous);
+    }
+    const participants = new Map(['42', '43'].map((identity) => [identity, {
+        identity, tracks: [],
+        permission: { canPublish: true, canPublishData: true, canSubscribe: false, canPublishSources: [TrackSource.MICROPHONE] }
+    }]));
+    t.mock.method(RoomServiceClient.prototype, 'listParticipants', async () => [...participants.values()]);
+    t.mock.method(RoomServiceClient.prototype, 'getParticipant', async (_, id) => participants.get(id));
+    let finishGrant;
+    const granting = new Promise((resolve) => { finishGrant = resolve; });
+    const update = t.mock.method(RoomServiceClient.prototype, 'updateParticipant', async (_, id, { permission }) => {
+        if (id === '42' && permission.canPublishSources.includes(TrackSource.CAMERA)) await granting;
+        participants.get(id).permission = permission;
+    });
+
+    const grant = camera.requestCamera(io, first);
+    assert.equal(camera.requestCamera(io, first), grant);
+    assert.deepEqual(camera.requestCamera(io, second), { ok: false, code: 'CAMERA_BUSY' });
+    finishGrant();
+    const firstAck = await grant;
+    assert.equal(firstAck.ok, true);
+    assert.equal(update.mock.callCount(), 1);
+    assert.deepEqual(participants.get('42').permission.canPublishSources, [TrackSource.MICROPHONE, TrackSource.CAMERA]);
+    assert.equal(participants.get('42').permission.canSubscribe, false);
+
+    participants.get('42').tracks.push({ source: TrackSource.CAMERA });
+    assert.deepEqual(await camera.leaveCamera(first, firstAck.reservationId), { ok: false, code: 'CAMERA_UPDATE_FAILED' });
+    assert.deepEqual(camera.requestCamera(io, second), { ok: false, code: 'CAMERA_BUSY' });
+    participants.get('42').tracks.length = 0;
+    t.mock.timers.tick(500);
+    await flush();
+    const secondAck = await camera.requestCamera(io, second);
+    assert.equal(secondAck.ok, true);
+    assert.deepEqual(participants.get('42').permission.canPublishSources, [TrackSource.MICROPHONE]);
+    assert.equal(camera.leaveCamera(second, firstAck.reservationId).code, 'CAMERA_NOT_ALLOWED');
+    assert.deepEqual(await camera.leaveCamera(second, secondAck.reservationId), { ok: true });
+    assert.deepEqual(io.broadcasts.at(-1).data, { roomId: io.roomId, publisherUserId: null });
+});
+
+test('camera releases a missing LiveKit participant and expires a grant that never publishes', async (t) => {
+    const schedule = globalThis.setTimeout;
+    let expireCamera;
+    t.mock.method(globalThis, 'setTimeout', (callback, delay, ...args) => {
+        if (delay === 15000) expireCamera = callback;
+        return schedule(callback, delay, ...args);
+    });
+    const io = environment();
+    const first = connection(t, io, io.roomId, '42', { settings: { camera_allowed: true } });
+    const second = connection(t, io, io.roomId, '43');
+    await flush();
+    const camera = require('../socket/rooms/room-camera.service');
+    livekit.updateParticipantPermissions = async (_, userId) => ({
+        found: userId !== '42', cameraPublished: false
+    });
+
+    assert.deepEqual(await camera.requestCamera(io, first), { ok: false, code: 'CAMERA_UPDATE_FAILED' });
+    assert.equal((await camera.requestCamera(io, second)).ok, true);
+    expireCamera();
+    await flush();
+    assert.equal(camera.status(io.roomId).publisherUserId, null);
+});
+
+test('disabling the room camera during a grant keeps the slot until revocation completes', async (t) => {
+    const io = environment();
+    const socket = connection(t, io, io.roomId, '42', { settings: { camera_allowed: true } });
+    await flush();
+    const camera = require('../socket/rooms/room-camera.service');
+    let finishGrant;
+    let finishRevoke;
+    livekit.updateParticipantPermissions = async (_, _id, permissions, options) => {
+        assert.equal(permissions.can_publish, true);
+        await new Promise((resolve) => {
+            if (options.cameraAllowed) finishGrant = resolve;
+            else finishRevoke = resolve;
+        });
+        return { found: true };
+    };
+
+    const ack = camera.requestCamera(io, socket);
+    policy.applyUpdate(io, io.roomId, fixture.snapshot(io.roomId, null, { version: '1', settings: { camera_allowed: false } }));
+    assert.deepEqual(await ack, { ok: false, code: 'CAMERA_UPDATE_FAILED' });
+    assert.equal(camera.requestCamera(io, socket).code, 'CAMERA_DISABLED');
+    finishGrant();
+    await flush();
+    assert.equal(camera.status(io.roomId).publisherUserId, '42');
+    finishRevoke();
+    await flush();
+    assert.equal(camera.status(io.roomId).publisherUserId, null);
 });

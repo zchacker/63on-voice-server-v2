@@ -71,3 +71,11 @@
 عنوان الصوت المحدد من مالك المشروع: livekit.63on.com. مرجع Laravel API_REFERENCE.md وapp/Http/Controllers/Api/Room/RoomsContoller.php في join_room. ملفات Node: socket/rooms/room.events.js وroom.service.js.
 
 > Updated room policy, 600-second token TTL, LiveKit synchronization, and production rollout requirements supersede the older limitations above: [room controls](room-controls.md).
+
+## حجز الكاميرا
+
+بعد الانضمام إلى الغرفة في Socket.IO والاتصال بـ LiveKit، أرسل `requestCamera` مع دالة ACK. رد النجاح هو `{ok:true, roomId, publisherUserId, reservationId}`. انشر الكاميرا عبر SDK الخاص بـ LiveKit خلال 15 ثانية من النجاح. يعيد الطلب المكرر من الاتصال نفسه نتيجة الحجز النشط. رد الرفض هو `{ok:false, code}` بأحد الرموز `CAMERA_DISABLED` أو `CAMERA_BUSY` أو `CAMERA_NOT_ALLOWED` أو `CAMERA_UPDATE_FAILED`. يشمل الرمز الأخير عدم وجود المشارك في LiveKit.
+
+عند الإيقاف، أوقف نشر الكاميرا وأرسل `leaveCamera` مع `{reservationId}` ودالة ACK. أرسل الحدث أيضًا عند رفض إذن المتصفح أو فشل النشر. يؤكد الرد `{ok:true}` تحرير الحجز. إذا أعاد `CAMERA_UPDATE_FAILED` يبقى الحجز مشغولًا ويعيد الخادم محاولة السحب. يرسل `roomCameraUpdated` الحالة `{roomId, publisherUserId}` عند الانضمام وعند تغير الحجز. تبقى هوية صاحب الحجز ظاهرة أثناء انتظار المنح أو السحب. القيمة `null` تعني أن المكان متاح.
+
+يتطلب حجز الكاميرا تفعيل الإعداد الفعلي `camera_allowed` وأهلية نشر الميكروفون الحالية. تبدأ توكنات دخول Laravel من دون صلاحية الكاميرا. تُحفظ الحجوزات والمحاولات في عملية Node واحدة. عند استخدام LiveKit مستضاف ذاتيًا، أنهِ جلسات الكاميرا القديمة ودع توكناتها تنتهي قبل تفعيل هذا التدفق.
